@@ -6,6 +6,9 @@ rebel.xml
 ## backend
 **/target
 **/logs
+# runtime code-generator templates/config (copied from classpath)
+/config/
+jeecg-module-system/jeecg-system-start/config/
 
 ## front
 **/*.lock
