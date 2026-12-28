@@ -1,0 +1,224 @@
+package org.jeecg.modules.wms.inorder.controller;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+import org.apache.shiro.SecurityUtils;
+import org.apache.shiro.authz.annotation.RequiresPermissions;
+import org.jeecg.common.api.vo.Result;
+import org.jeecg.common.aspect.annotation.AutoLog;
+import org.jeecg.common.system.query.QueryGenerator;
+import org.jeecg.common.system.vo.LoginUser;
+import org.jeecg.common.util.oConvertUtils;
+import org.jeecg.modules.wms.inorder.entity.WmsStockInOrderItems;
+import org.jeecg.modules.wms.inorder.entity.WmsStockInOrders;
+import org.jeecg.modules.wms.inorder.service.IWmsStockInOrderItemsService;
+import org.jeecg.modules.wms.inorder.service.IWmsStockInOrdersService;
+import org.jeecg.modules.wms.inorder.vo.WmsStockInOrdersPage;
+import org.jeecgframework.poi.excel.ExcelImportUtil;
+import org.jeecgframework.poi.excel.def.NormalExcelConstants;
+import org.jeecgframework.poi.excel.entity.ExportParams;
+import org.jeecgframework.poi.excel.entity.ImportParams;
+import org.jeecgframework.poi.excel.view.JeecgEntityExcelView;
+import org.springframework.beans.BeanUtils;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
+import org.springframework.web.servlet.ModelAndView;
+
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.extern.slf4j.Slf4j;
+
+/**
+ * @Description: 入库单主表
+ * @Author: jeecg-boot
+ * @Date:   2026-12-27
+ * @Version: V1.0
+ */
+@Tag(name = "入库单主表")
+@RestController
+@RequestMapping("/inorder/wmsStockInOrders")
+@Slf4j
+public class WmsStockInOrdersController {
+    @Autowired
+    private IWmsStockInOrdersService wmsStockInOrdersService;
+    @Autowired
+    private IWmsStockInOrderItemsService wmsStockInOrderItemsService;
+
+    /**
+     * 分页列表查询
+     */
+    @Operation(summary = "入库单主表-分页列表查询")
+    @GetMapping(value = "/list")
+    public Result<IPage<WmsStockInOrders>> queryPageList(WmsStockInOrders wmsStockInOrders,
+                                                         @RequestParam(name = "pageNo", defaultValue = "1") Integer pageNo,
+                                                         @RequestParam(name = "pageSize", defaultValue = "10") Integer pageSize,
+                                                         HttpServletRequest req) {
+        QueryWrapper<WmsStockInOrders> queryWrapper = QueryGenerator.initQueryWrapper(wmsStockInOrders, req.getParameterMap());
+        Page<WmsStockInOrders> page = new Page<WmsStockInOrders>(pageNo, pageSize);
+        IPage<WmsStockInOrders> pageList = wmsStockInOrdersService.page(page, queryWrapper);
+        return Result.OK(pageList);
+    }
+
+    /**
+     * 添加
+     */
+    @AutoLog(value = "入库单主表-添加")
+    @Operation(summary = "入库单主表-添加")
+    @RequiresPermissions("inorder:wms_stock_in_orders:add")
+    @PostMapping(value = "/add")
+    public Result<String> add(@RequestBody WmsStockInOrdersPage wmsStockInOrdersPage) {
+        WmsStockInOrders wmsStockInOrders = new WmsStockInOrders();
+        BeanUtils.copyProperties(wmsStockInOrdersPage, wmsStockInOrders);
+        wmsStockInOrdersService.add(wmsStockInOrders);
+        return Result.OK("添加成功！");
+    }
+
+    /**
+     * 编辑
+     */
+    @AutoLog(value = "入库单主表-编辑")
+    @Operation(summary = "入库单主表-编辑")
+    @RequiresPermissions("inorder:wms_stock_in_orders:edit")
+    @RequestMapping(value = "/edit", method = {RequestMethod.PUT, RequestMethod.POST})
+    public Result<String> edit(@RequestBody WmsStockInOrdersPage wmsStockInOrdersPage) {
+        WmsStockInOrders wmsStockInOrders = new WmsStockInOrders();
+        BeanUtils.copyProperties(wmsStockInOrdersPage, wmsStockInOrders);
+        WmsStockInOrders old = wmsStockInOrdersService.getById(wmsStockInOrders.getId());
+        if (old == null) {
+            return Result.error("未找到对应数据");
+        }
+        wmsStockInOrdersService.updateMain(wmsStockInOrders, wmsStockInOrdersPage.getWmsStockInOrderItemsList());
+        return Result.OK("编辑成功!");
+    }
+
+    /**
+     * 通过id删除
+     */
+    @AutoLog(value = "入库单主表-通过id删除")
+    @Operation(summary = "入库单主表-通过id删除")
+    @RequiresPermissions("inorder:wms_stock_in_orders:delete")
+    @DeleteMapping(value = "/delete")
+    public Result<String> delete(@RequestParam(name = "id", required = true) String id) {
+        wmsStockInOrdersService.delMain(id);
+        return Result.OK("删除成功!");
+    }
+
+    /**
+     * 批量删除
+     */
+    @AutoLog(value = "入库单主表-批量删除")
+    @Operation(summary = "入库单主表-批量删除")
+    @RequiresPermissions("inorder:wms_stock_in_orders:deleteBatch")
+    @DeleteMapping(value = "/deleteBatch")
+    public Result<String> deleteBatch(@RequestParam(name = "ids", required = true) String ids) {
+        this.wmsStockInOrdersService.delBatchMain(Arrays.asList(ids.split(",")));
+        return Result.OK("批量删除成功！");
+    }
+
+    /**
+     * 通过id查询
+     */
+    @Operation(summary = "入库单主表-通过id查询")
+    @GetMapping(value = "/queryById")
+    public Result<WmsStockInOrders> queryById(@RequestParam(name = "id", required = true) String id) {
+        WmsStockInOrders wmsStockInOrders = wmsStockInOrdersService.getById(id);
+        if (wmsStockInOrders == null) {
+            return Result.error("未找到对应数据");
+        }
+        return Result.OK(wmsStockInOrders);
+    }
+
+    /**
+     * 通过主表id查询入库单明细
+     */
+    @Operation(summary = "入库单明细主表ID查询")
+    @GetMapping(value = "/queryWmsStockInOrderItemsByMainId")
+    public Result<List<WmsStockInOrderItems>> queryWmsStockInOrderItemsListByMainId(@RequestParam(name = "id", required = true) String id) {
+        List<WmsStockInOrderItems> wmsStockInOrderItemsList = wmsStockInOrderItemsService.selectByMainId(id);
+        return Result.OK(wmsStockInOrderItemsList);
+    }
+
+    /**
+     * 导出excel
+     */
+    @RequiresPermissions("inorder:wms_stock_in_orders:exportXls")
+    @RequestMapping(value = "/exportXls")
+    public ModelAndView exportXls(HttpServletRequest request, WmsStockInOrders wmsStockInOrders) {
+        QueryWrapper<WmsStockInOrders> queryWrapper = QueryGenerator.initQueryWrapper(wmsStockInOrders, request.getParameterMap());
+        LoginUser sysUser = (LoginUser) SecurityUtils.getSubject().getPrincipal();
+        String selections = request.getParameter("selections");
+        if (oConvertUtils.isNotEmpty(selections)) {
+            List<String> selectionList = Arrays.asList(selections.split(","));
+            queryWrapper.in("id", selectionList);
+        }
+        List<WmsStockInOrders> wmsStockInOrdersList = wmsStockInOrdersService.list(queryWrapper);
+        List<WmsStockInOrdersPage> pageList = new ArrayList<>();
+        for (WmsStockInOrders order : wmsStockInOrdersList) {
+            WmsStockInOrdersPage page = new WmsStockInOrdersPage();
+            BeanUtils.copyProperties(order, page);
+            List<WmsStockInOrderItems> items = wmsStockInOrderItemsService.selectByMainId(order.getId());
+            page.setWmsStockInOrderItemsList(items);
+            pageList.add(page);
+        }
+        ModelAndView mv = new ModelAndView(new JeecgEntityExcelView());
+        mv.addObject(NormalExcelConstants.FILE_NAME, "入库单主表列表");
+        mv.addObject(NormalExcelConstants.CLASS, WmsStockInOrdersPage.class);
+        mv.addObject(NormalExcelConstants.PARAMS, new ExportParams("入库单主表数据", "导出人:" + sysUser.getRealname(), "入库单主表"));
+        mv.addObject(NormalExcelConstants.DATA_LIST, pageList);
+        return mv;
+    }
+
+    /**
+     * 通过excel导入数据
+     */
+    @RequiresPermissions("inorder:wms_stock_in_orders:importExcel")
+    @RequestMapping(value = "/importExcel", method = RequestMethod.POST)
+    public Result<?> importExcel(HttpServletRequest request, HttpServletResponse response) {
+        MultipartHttpServletRequest multipartRequest = (MultipartHttpServletRequest) request;
+        Map<String, MultipartFile> fileMap = multipartRequest.getFileMap();
+        for (Map.Entry<String, MultipartFile> entity : fileMap.entrySet()) {
+            MultipartFile file = entity.getValue();
+            ImportParams params = new ImportParams();
+            params.setTitleRows(2);
+            params.setHeadRows(1);
+            params.setNeedSave(true);
+            try {
+                List<WmsStockInOrders> list = ExcelImportUtil.importExcel(file.getInputStream(), WmsStockInOrders.class, params);
+                for (WmsStockInOrders wmsStockInOrders : list) {
+                    wmsStockInOrdersService.saveMain(wmsStockInOrders, null);
+                }
+                return Result.OK("文件导入成功！数据行数:" + list.size());
+            } catch (Exception e) {
+                log.error(e.getMessage(), e);
+                return Result.error("文件导入失败:" + e.getMessage());
+            } finally {
+                try {
+                    file.getInputStream().close();
+                } catch (IOException e) {
+                    e.printStackTrace();
+                }
+            }
+        }
+        return Result.OK("文件导入失败！");
+    }
+}
